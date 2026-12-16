@@ -1,12 +1,39 @@
 """Enums, constants, and province code mappings for CRA payroll deductions."""
 
+import os
 from enum import Enum
 from pathlib import Path
+from typing import Optional, Union
 
-YEAR = 2026
-YR = "26"
+# Default tax year. Override with the T4127_YEAR environment variable.
+YEAR = int(os.environ.get("T4127_YEAR", "2026"))
+YR = str(YEAR)[2:]
 
-CRA_DATA_PATH = Path(__file__).parent / "cra_data" / str(YEAR) / "csvs"
+# CRA data bundled inside the package: payroll_calc/cra_data/<year>/csvs
+PACKAGE_DATA_ROOT = Path(__file__).parent / "cra_data"
+
+
+def data_root() -> Path:
+    """Root folder holding <year>/csvs. Override with T4127_DATA_DIR."""
+    env = os.environ.get("T4127_DATA_DIR")
+    return Path(env) if env else PACKAGE_DATA_ROOT
+
+
+def csv_path(year: Optional[int] = None, data_dir: Optional[Union[str, Path]] = None) -> Path:
+    """Folder with the CRA CSVs for a tax year (default: YEAR)."""
+    root = Path(data_dir) if data_dir else data_root()
+    return root / str(year or YEAR) / "csvs"
+
+
+def available_years(data_dir: Optional[Union[str, Path]] = None) -> list[int]:
+    """Tax years that have a csvs folder under the data root."""
+    root = Path(data_dir) if data_dir else data_root()
+    if not root.is_dir():
+        return []
+    return sorted(int(d.name) for d in root.iterdir() if d.name.isdigit() and (d / "csvs").is_dir())
+
+
+CRA_DATA_PATH = csv_path()
 
 
 class Province(str, Enum):

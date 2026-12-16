@@ -27,7 +27,11 @@ def main():
     calc.add_argument("--json", action="store_true", help="Output as JSON")
 
     # ── download ─────────────────────────────────────────────────────
-    sub.add_parser("download", help="Download CRA rate data from canada.ca")
+    dl = sub.add_parser("download", help="Download CRA rate data from canada.ca")
+    dl.add_argument("--year", type=int, default=None, help="Tax year (default: current year)")
+    dl.add_argument("--edition", choices=["jan", "jul"], default="jan", help="CRA edition (default: jan)")
+    dl.add_argument("--dest", default=None, help="Data root (default: bundled package data or T4127_DATA_DIR)")
+    dl.add_argument("--no-pdfs", action="store_true", help="Only download the CSVs")
 
     # ── compare ──────────────────────────────────────────────────────
     cmp = sub.add_parser("compare", help="Compare against CRA's PDOC (requires Selenium + Chrome)")
@@ -43,7 +47,8 @@ def main():
 
     if args.command == "download":
         from .download_cra import download_all
-        success = download_all()
+        success = download_all(year=args.year, dest=args.dest, edition=args.edition,
+                               include_pdfs=not args.no_pdfs)
         sys.exit(0 if success else 1)
 
     if args.command == "compare":

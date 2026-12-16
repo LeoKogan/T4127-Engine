@@ -22,8 +22,9 @@ venv/
 .DS_Store
 Thumbs.db
 
-# CRA data (downloaded, not source — run download_cra.py to fetch)
-payroll_calc/cra_data/
+# CRA data: the CSVs are bundled in the package (small); PDFs are only
+# needed for the exhaustive regression tests, fetch them with t4127 download
+payroll_calc/cra_data/*/pdfs/
 
 # Test artifacts
 .pytest_cache/

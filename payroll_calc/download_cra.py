@@ -1,90 +1,89 @@
 """
-Download all CRA payroll deduction data for the current year.
+Download CRA payroll deduction data (T4127 CSVs, optional PDFs).
 
 Sources:
   - T4127 (Payroll Deductions Formulas): CSVs with rates, thresholds, claim codes
   - T4127 PDF: master formulas document for computer programs
-  - T4032ON (Ontario Payroll Deductions Tables): PDFs with pre-computed lookup tables
+  - T4032ON (Ontario Payroll Deductions Tables): PDFs used by the regression tests
 
-All files are saved into ./cra_data/{year}/
+Files are saved into <dest>/<year>/csvs and <dest>/<year>/pdfs, where <dest>
+defaults to the package's own cra_data folder (or T4127_DATA_DIR), which is
+exactly where payroll_calc.data.loader looks for them.
 """
 
-import requests
 import datetime
 import sys
 from pathlib import Path
+from typing import Optional, Union
+
+import requests
+
+from .config import data_root
 
 YEAR = datetime.date.today().year
 YR = str(YEAR)[2:]  # e.g. "26"
 
-# ── URL bases ──────────────────────────────────────────────────────────
-T4127_CSV_BASE = "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan"
-T4032_PDF_BASE = f"https://www.canada.ca/content/dam/cra-arc/migration/cra-arc/tx/bsnss/tpcs/pyrll/t4032/{YEAR}"
+# CRA publishes a January edition every year and sometimes a July edition.
+EDITIONS = {"jan": "01", "jul": "07"}
+T4127_BASE_TEMPLATE = "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-{edition}"
+T4032_BASE_TEMPLATE = "https://www.canada.ca/content/dam/cra-arc/migration/cra-arc/tx/bsnss/tpcs/pyrll/t4032/{year}"
 
-# ── Province codes (as used in CRA CSV filenames) ─────────────────────
+# Kept for backward compatibility
+T4127_CSV_BASE = T4127_BASE_TEMPLATE.format(edition="jan")
+T4032_PDF_BASE = T4032_BASE_TEMPLATE.format(year=YEAR)
+
 PROVINCE_CODES = [
-    "fd",   # Federal
-    "ab",   # Alberta
-    "bc",   # British Columbia
-    "mb",   # Manitoba
-    "nb",   # New Brunswick
-    "nl",   # Newfoundland & Labrador
-    "ns",   # Nova Scotia
-    "nt",   # Northwest Territories
+    "fd", "ab", "bc", "mb", "nb", "nl", "ns", "nt",
     "nv",   # Nunavut (CRA uses 'nv', not 'nu')
-    "on",   # Ontario
+    "on",
     "pei",  # Prince Edward Island (CRA uses 'pei', not 'pe')
-    "sk",   # Saskatchewan
-    "yt",   # Yukon
+    "sk", "yt",
 ]
-
-# ── CSV file list ─────────────────────────────────────────────────────
-# Claim code tables (one per jurisdiction)
-CLAIM_CODE_CSVS = [f"cc-{prov}-01-{YR}e.csv" for prov in PROVINCE_CODES]
-
-# Rates, thresholds, CPP/QPP, EI tables
-RATE_CSVS = [
-    f"cpp-qpp-br-01-{YR}e.csv",          # CPP/QPP base rates
-    f"cpp-qpp-ttl-01-{YR}e.csv",         # CPP/QPP total rates
-    f"cpp-qpp-addntl-01-{YR}e.csv",      # CPP/QPP first additional
-    f"cpp-qpp-scnd-addntl-01-{YR}e.csv", # CPP/QPP second additional
-    f"ei-01-{YR}e.csv",                   # Employment Insurance
-    f"qpip-01-{YR}e.csv",                # Quebec Parental Insurance Plan
-    f"rtsncmtrshldcnstnt-01-{YR}e.csv",  # Rates, thresholds & constants
-    f"thrrtsmnts-01-{YR}e.csv",          # Other rates and amounts
-]
-
-ALL_CSVS = CLAIM_CODE_CSVS + RATE_CSVS
-
-# ── T4127 Formulas PDF ────────────────────────────────────────────────
-T4127_FORMULA_PDF = f"t4127-01-{YR}e.pdf"
-
-# ── T4032ON PDFs (Ontario tables) ────────────────────────────────────
-# Section A: general info
-# Section B(i): CPP contributions by pay period
-# Section B(ii): CPP2 second additional
-# Section C: EI premiums
-# Section D+E: Federal + Ontario tax deductions by pay period
 PAY_PERIODS = ["52", "26", "24", "12"]
 
-T4032_ON_PDFS = (
-    # Section A - general info
-    [f"t4032-on-1-{YR}e.pdf"]
-    # Section B(i) - CPP by pay period
-    + [f"t4032cpp-{pp}pp-{YR}eng.pdf" for pp in PAY_PERIODS]
-    # Section B(ii) - CPP2
-    + [f"t4032cpp2-rpc2-{YR}eng.pdf"]
-    # Section C - EI premiums
-    + [f"t4032einoqc-{YR}eng.pdf"]
-    # Section D+E - Federal + Ontario tax by pay period
-    + [f"t4032-on-{pp}pp-{YR}-eng.pdf" for pp in PAY_PERIODS]
-)
+
+def csv_filenames(year: int = YEAR, edition: str = "jan") -> list[str]:
+    """CSV file names for a tax year and edition (jan/jul)."""
+    sfx = f"{EDITIONS[edition]}-{str(year)[2:]}"
+    claim = [f"cc-{prov}-{sfx}e.csv" for prov in PROVINCE_CODES]
+    rates = [
+        f"cpp-qpp-br-{sfx}e.csv",
+        f"cpp-qpp-ttl-{sfx}e.csv",
+        f"cpp-qpp-addntl-{sfx}e.csv",
+        f"cpp-qpp-scnd-addntl-{sfx}e.csv",
+        f"ei-{sfx}e.csv",
+        f"qpip-{sfx}e.csv",
+        f"rtsncmtrshldcnstnt-{sfx}e.csv",
+        f"thrrtsmnts-{sfx}e.csv",
+    ]
+    return claim + rates
 
 
-def download_file(url: str, dest: Path) -> bool:
+def formula_pdf_filename(year: int = YEAR, edition: str = "jan") -> str:
+    return f"t4127-{EDITIONS[edition]}-{str(year)[2:]}e.pdf"
+
+
+def t4032_on_pdfs(year: int = YEAR) -> list[str]:
+    yr = str(year)[2:]
+    return (
+        [f"t4032-on-1-{yr}e.pdf"]
+        + [f"t4032cpp-{pp}pp-{yr}eng.pdf" for pp in PAY_PERIODS]
+        + [f"t4032cpp2-rpc2-{yr}eng.pdf"]
+        + [f"t4032einoqc-{yr}eng.pdf"]
+        + [f"t4032-on-{pp}pp-{yr}-eng.pdf" for pp in PAY_PERIODS]
+    )
+
+
+# Backward-compatible module constants
+ALL_CSVS = csv_filenames(YEAR)
+T4127_FORMULA_PDF = formula_pdf_filename(YEAR)
+T4032_ON_PDFS = t4032_on_pdfs(YEAR)
+
+
+def download_file(url: str, dest: Path, timeout: int = 30) -> bool:
     """Download a single file. Returns True on success."""
     try:
-        r = requests.get(url, timeout=30)
+        r = requests.get(url, timeout=timeout)
         r.raise_for_status()
         dest.write_bytes(r.content)
         return True
@@ -93,48 +92,47 @@ def download_file(url: str, dest: Path) -> bool:
         return False
 
 
-def download_all():
-    data_dir = Path("cra_data") / str(YEAR)
+def download_all(year: Optional[int] = None, dest: Optional[Union[str, Path]] = None,
+                 edition: str = "jan", include_pdfs: bool = True) -> bool:
+    """Download one CRA edition. Returns True when every file succeeded."""
+    year = year or YEAR
+    data_dir = Path(dest or data_root()) / str(year)
     csv_dir = data_dir / "csvs"
     pdf_dir = data_dir / "pdfs"
     csv_dir.mkdir(parents=True, exist_ok=True)
-    pdf_dir.mkdir(parents=True, exist_ok=True)
+    base = T4127_BASE_TEMPLATE.format(edition=edition)
 
     ok, fail = 0, 0
-
-    # ── CSVs from T4127 ──
-    print(f"=== Downloading T4127 CSVs ({len(ALL_CSVS)} files) ===")
-    for filename in ALL_CSVS:
-        url = f"{T4127_CSV_BASE}/{filename}"
+    files = csv_filenames(year, edition)
+    print(f"=== Downloading T4127 CSVs ({len(files)} files, {edition} {year}) ===")
+    for filename in files:
         print(f"  {filename} ...", end=" ")
-        if download_file(url, csv_dir / filename):
+        if download_file(f"{base}/{filename}", csv_dir / filename):
             print("OK")
             ok += 1
         else:
             fail += 1
 
-    # ── T4127 formulas PDF ──
-    print(f"\n=== Downloading T4127 Formulas PDF ===")
-    url = f"{T4127_CSV_BASE}/{T4127_FORMULA_PDF}"
-    print(f"  {T4127_FORMULA_PDF} ...", end=" ")
-    if download_file(url, pdf_dir / T4127_FORMULA_PDF):
-        print("OK")
-        ok += 1
-    else:
-        fail += 1
-
-    # ── T4032ON PDFs ──
-    print(f"\n=== Downloading T4032ON PDFs ({len(T4032_ON_PDFS)} files) ===")
-    for filename in T4032_ON_PDFS:
-        url = f"{T4032_PDF_BASE}/{filename}"
-        print(f"  {filename} ...", end=" ")
-        if download_file(url, pdf_dir / filename):
+    if include_pdfs:
+        pdf_dir.mkdir(parents=True, exist_ok=True)
+        pdf = formula_pdf_filename(year, edition)
+        print(f"\n=== Downloading T4127 Formulas PDF ===\n  {pdf} ...", end=" ")
+        if download_file(f"{base}/{pdf}", pdf_dir / pdf):
             print("OK")
             ok += 1
         else:
             fail += 1
+        pdfs = t4032_on_pdfs(year)
+        t4032_base = T4032_BASE_TEMPLATE.format(year=year)
+        print(f"\n=== Downloading T4032ON PDFs ({len(pdfs)} files) ===")
+        for filename in pdfs:
+            print(f"  {filename} ...", end=" ")
+            if download_file(f"{t4032_base}/{filename}", pdf_dir / filename):
+                print("OK")
+                ok += 1
+            else:
+                fail += 1
 
-    # ── Summary ──
     print(f"\nDone: {ok} succeeded, {fail} failed")
     print(f"Data saved to: {data_dir.resolve()}")
     return fail == 0

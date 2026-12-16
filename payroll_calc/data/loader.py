@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 from ..config import (
-    CRA_DATA_PATH, YR, Province, PROVINCE_TO_CRA_CODE, TABLE81_CODE_TO_PROVINCE,
+    YR, csv_path, Province, PROVINCE_TO_CRA_CODE, TABLE81_CODE_TO_PROVINCE,
 )
 from .schema import (
     CraData, JurisdictionParams, TaxBracket, V1Tier, ClaimCode,
@@ -196,25 +196,25 @@ def _load_claim_codes(path: Path) -> list[ClaimCode]:
     return codes
 
 
-def _load_cpp(data_path: Path) -> tuple[CppParams, CppParams]:
+def _load_cpp(data_path: Path, sfx: str = "01-" + YR) -> tuple[CppParams, CppParams]:
     """Load all 4 CPP CSV files and build CPP and QPP params."""
     # Table 8.3 - total
-    ttl = _read_csv(data_path / f"cpp-qpp-ttl-01-{YR}e.csv")
+    ttl = _read_csv(data_path / f"cpp-qpp-ttl-{sfx}e.csv")
     cpp_ttl = ttl[3]  # CPP row (skip title, header, sub-header)
     qpp_ttl = ttl[4]
 
     # Table 8.4 - base
-    br = _read_csv(data_path / f"cpp-qpp-br-01-{YR}e.csv")
+    br = _read_csv(data_path / f"cpp-qpp-br-{sfx}e.csv")
     cpp_br = br[2]  # CPP row
     qpp_br = br[3]
 
     # Table 8.5 - first additional
-    addntl = _read_csv(data_path / f"cpp-qpp-addntl-01-{YR}e.csv")
+    addntl = _read_csv(data_path / f"cpp-qpp-addntl-{sfx}e.csv")
     cpp_addntl = addntl[2]
     qpp_addntl = addntl[3]
 
     # Table 8.6 - second additional
-    scnd = _read_csv(data_path / f"cpp-qpp-scnd-addntl-01-{YR}e.csv")
+    scnd = _read_csv(data_path / f"cpp-qpp-scnd-addntl-{sfx}e.csv")
     cpp_scnd = scnd[2]
     qpp_scnd = scnd[3]
 
@@ -237,9 +237,9 @@ def _load_cpp(data_path: Path) -> tuple[CppParams, CppParams]:
     return _build(cpp_ttl, cpp_br, cpp_addntl, cpp_scnd), _build(qpp_ttl, qpp_br, qpp_addntl, qpp_scnd)
 
 
-def _load_ei(data_path: Path) -> tuple[EiParams, EiParams]:
+def _load_ei(data_path: Path, sfx: str = "01-" + YR) -> tuple[EiParams, EiParams]:
     """Load EI parameters (non-QC and QC)."""
-    rows = _read_csv(data_path / f"ei-01-{YR}e.csv")
+    rows = _read_csv(data_path / f"ei-{sfx}e.csv")
     # Row 2 = Canada except QC, Row 3 = QC
 
     def _build(row) -> EiParams:
@@ -254,9 +254,9 @@ def _load_ei(data_path: Path) -> tuple[EiParams, EiParams]:
     return _build(rows[2]), _build(rows[3])
 
 
-def _load_qpip(data_path: Path) -> QpipParams:
+def _load_qpip(data_path: Path, sfx: str = "01-" + YR) -> QpipParams:
     """Load QPIP parameters."""
-    rows = _read_csv(data_path / f"qpip-01-{YR}e.csv")
+    rows = _read_csv(data_path / f"qpip-{sfx}e.csv")
     row = rows[2]
     return QpipParams(
         max_insurable=_parse_decimal(row[1]),
@@ -267,41 +267,65 @@ def _load_qpip(data_path: Path) -> QpipParams:
     )
 
 
-def load_cra_data(data_path: Path = CRA_DATA_PATH) -> CraData:
-    """Load all CRA CSV data into a CraData structure."""
+def detect_suffix(data_path: Path, year: Optional[int] = None) -> str:
+    """Return the CRA file suffix ("01-26" for January 2026, "07-26" for July).
+
+    Detected from the Table 8.1 file present in data_path. When both a
+    January and a July edition are present, the later (July) one wins.
+    """
+    found = sorted(Path(data_path).glob("rtsncmtrshldcnstnt-*-*e.csv"))
+    sfxs = [f.name[len("rtsncmtrshldcnstnt-"):-len("e.csv")] for f in found]
+    if year:
+        sfxs = [x for x in sfxs if x.endswith("-" + str(year)[2:])]
+    if sfxs:
+        return sorted(sfxs)[-1]
+    return "01-" + (str(year)[2:] if year else YR)
+
+
+def load_cra_data(data_path: Optional[Path] = None, year: Optional[int] = None,
+                  data_dir: Optional[Path] = None) -> CraData:
+    """Load all CRA CSV data into a CraData structure.
+
+    data_path points straight at a csvs folder. Otherwise the folder is
+    <data_dir or T4127_DATA_DIR or bundled>/<year or T4127_YEAR>/csvs.
+    """
+    if data_path is None:
+        data_path = csv_path(year, data_dir)
+    data_path = Path(data_path)
+    sfx = detect_suffix(data_path, year)
     data = CraData()
 
     # Table 8.1 - brackets
     data.federal, data.provinces = _load_brackets(
-        data_path / f"rtsncmtrshldcnstnt-01-{YR}e.csv"
+        data_path / f"rtsncmtrshldcnstnt-{sfx}e.csv"
     )
 
     # Table 8.2 - other rates
     data.outside_canada = _load_other_rates(
-        data_path / f"thrrtsmnts-01-{YR}e.csv",
+        data_path / f"thrrtsmnts-{sfx}e.csv",
         data.federal,
         data.provinces,
     )
 
     # Claim codes - federal
     data.federal_claim_codes = _load_claim_codes(
-        data_path / f"cc-fd-01-{YR}e.csv"
+        data_path / f"cc-fd-{sfx}e.csv"
     )
 
     # Claim codes - provincial
     for prov in Province:
         cra_code = PROVINCE_TO_CRA_CODE[prov]
         data.provincial_claim_codes[prov.value] = _load_claim_codes(
-            data_path / f"cc-{cra_code}-01-{YR}e.csv"
+            data_path / f"cc-{cra_code}-{sfx}e.csv"
         )
 
     # CPP/QPP
-    data.cpp, data.qpp = _load_cpp(data_path)
+    data.cpp, data.qpp = _load_cpp(data_path, sfx)
 
     # EI
-    data.ei, data.ei_qc = _load_ei(data_path)
+    data.ei, data.ei_qc = _load_ei(data_path, sfx)
 
     # QPIP
-    data.qpip = _load_qpip(data_path)
+    data.qpip = _load_qpip(data_path, sfx)
 
     return data
