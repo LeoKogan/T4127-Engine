@@ -102,9 +102,19 @@ def calc_k4p_yukon(A: Decimal, cea: Decimal) -> Decimal:
     return Decimal("0.064") * min(A, cea)
 
 
-def calc_k5p_alberta(k1p: Decimal, k2p: Decimal) -> Decimal:
+def alberta_k5p_threshold(year: Optional[int] = None) -> Decimal:
+    """Alberta K5P threshold for a tax year (2026: $4,896; 2027: $4,993.92)."""
+    from ..config import ALBERTA_K5P_THRESHOLD_BY_YEAR
+    table = ALBERTA_K5P_THRESHOLD_BY_YEAR
+    if year is None or year not in table:
+        year = 2026 if year is None or year < min(table) else max(table)
+    return Decimal(table[year])
+
+
+def calc_k5p_alberta(k1p: Decimal, k2p: Decimal, year: Optional[int] = None) -> Decimal:
     """Alberta supplemental non-refundable tax credit.
 
-    K5P = max(0, (K1P + K2P - $4,896) × 0.25)
+    K5P = max(0, (K1P + K2P - threshold) × 0.25)
+    threshold: $4,896 (2026), $4,993.92 (2027)
     """
-    return max(ZERO, (k1p + k2p - Decimal("4896")) * Decimal("0.25"))
+    return max(ZERO, (k1p + k2p - alberta_k5p_threshold(year)) * Decimal("0.25"))

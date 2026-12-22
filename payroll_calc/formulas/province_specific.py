@@ -67,8 +67,10 @@ def bc_s(A: Decimal, T4: Decimal, S2: Decimal) -> Decimal:
     Where A > $41,722: S = 0
     """
     low = Decimal("25570")
-    high = Decimal("41722")
     rate = Decimal("0.0356")
+    # The reduction tapers to 0 when S2 - (A - low) x rate = 0, so the upper
+    # limit follows S2 (2026: S2 $575 -> $41,722; 2027: S2 $690 -> $44,952).
+    high = low + (S2 / rate if S2 else Decimal("16152"))
 
     if A <= low:
         return min(T4, S2)

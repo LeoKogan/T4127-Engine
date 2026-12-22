@@ -82,7 +82,7 @@ def calculate(req: DeductionRequest, cra: CraData) -> DeductionResponse:
     if province == Province.YT:
         K4P = calc_k4p_yukon(A, prov_params.cea or cra.federal.cea or Decimal("1501"))
     if province == Province.AB:
-        K5P = calc_k5p_alberta(K1P, K2P)
+        K5P = calc_k5p_alberta(K1P, K2P, cra.year)
 
     # ── Step 4: Basic provincial tax (T4) ──
     T4 = calc_t4(A, prov_params.brackets, K1P, K2P, K4P=K4P, K5P=K5P)
@@ -181,7 +181,7 @@ def calculate_for_table(
     if province == Province.YT:
         K4P = calc_k4p_yukon(A, prov_params.cea or cra.federal.cea or Decimal("1501"))
     if province == Province.AB:
-        K5P = calc_k5p_alberta(K1P, K2P)
+        K5P = calc_k5p_alberta(K1P, K2P, cra.year)
 
     T4 = calc_t4(A, prov_params.brackets, K1P, K2P, K4P=K4P, K5P=K5P)
     T2 = calc_t2(A, T4, province, prov_params, P=P)
@@ -232,7 +232,7 @@ def _calc_bonus(req: DeductionRequest, cra: CraData, A_periodic: Decimal, F5B: D
         if province == Province.YT:
             K4P = calc_k4p_yukon(A, prov_params.cea or cra.federal.cea or Decimal("1501"))
         if province == Province.AB:
-            K5P = calc_k5p_alberta(K1P, K2P)
+            K5P = calc_k5p_alberta(K1P, K2P, cra.year)
         T4 = calc_t4(A, prov_params.brackets, K1P, K2P, K4P=K4P, K5P=K5P)
         return calc_t2(A, T4, province, prov_params, P=P)
 

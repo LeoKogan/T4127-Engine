@@ -109,3 +109,5 @@ class CraData:
     ei_qc: Optional[EiParams] = None
     # QPIP
     qpip: Optional[QpipParams] = None
+    # Tax year of the loaded edition (e.g. 2027), used for yearly constants in code
+    year: Optional[int] = None

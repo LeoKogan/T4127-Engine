@@ -22,3 +22,13 @@ Upstream base: commit `c38f968` (v0.1.0).
 Note: a few year-specific constants still live in code (`config.py` BPAF/BPAMB
 parameters, Alberta K5P threshold, Ontario/BC reduction values). When the CRA
 publishes a new year, check those against the new T4127 edition, not just the CSVs.
+
+## 2027 edition (December 2026)
+
+- **Bundled CRA data for 2027.** The 2027 (124th edition, effective January 1,
+  2027) T4127 CSVs ship at `payroll_calc/cra_data/2027/csvs`.
+- **Year-aware constants.** `load_cra_data` records the tax year on `CraData.year`.
+  The Alberta K5P threshold now follows that year ($4,896 for 2026, $4,993.92 for
+  2027). The British Columbia tax reduction upper limit is derived from S2
+  (Table 8.2), which gives $41,722 for 2026 and $44,952 for 2027. Years without
+  known constants use the latest known year.

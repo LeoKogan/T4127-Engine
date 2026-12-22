@@ -116,3 +116,14 @@ BPAF_CLAWBACK_RANGE = "77042"
 BPAMB_MAX = "15780"
 BPAMB_CLAWBACK_START = "200000"
 BPAMB_CLAWBACK_END = "400000"
+
+# Yearly constants that are written in the T4127 text (not in the CSVs).
+# Keyed by tax year; unknown years fall back to the latest known year.
+BPAF_BY_YEAR = {
+    2026: {"max": "16452", "min": "14829", "start": "181440", "end": "258482",
+           "amount": "1623", "range": "77042"},
+    2027: {"max": "16879", "min": "15214", "start": "186157", "end": "265203",
+           "amount": "1665", "range": "79046"},
+}
+# Alberta K5P = max(0, (K1P + K2P - threshold) x 0.25)
+ALBERTA_K5P_THRESHOLD_BY_YEAR = {2026: "4896", 2027: "4993.92"}

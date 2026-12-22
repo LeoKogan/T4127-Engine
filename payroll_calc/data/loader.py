@@ -328,4 +328,10 @@ def load_cra_data(data_path: Optional[Path] = None, year: Optional[int] = None,
     # QPIP
     data.qpip = _load_qpip(data_path, sfx)
 
+    # Suffix looks like "01-27"; remember the tax year for yearly constants.
+    try:
+        data.year = 2000 + int(sfx.split("-")[1])
+    except (IndexError, ValueError):
+        data.year = year
+
     return data
